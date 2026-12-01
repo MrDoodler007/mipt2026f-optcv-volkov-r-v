@@ -34,11 +34,13 @@ def _(Path):
     BORDER = 100
     BACKGROUND_COLOR = 0
     CHANNEL_NAMES = ("B", "G", "R")
+    REF_CH_INDEX = 1
     return (
         BACKGROUND_COLOR,
         BORDER,
         CHANNEL_NAMES,
         DIR_SOURCE_IMGS,
+        REF_CH_INDEX,
         SCAN_HEIGHT,
         SCAN_WIDTH,
     )
@@ -49,7 +51,7 @@ def generate_scan_rects(sw, sh, b):
     """
     Return centered scan rectangles.\n
     Input: scan_width, scan_height, border.\n
-    Output: tuple
+    Output: tuple of points
     """
     rect1 = (
         (b, b),
@@ -145,6 +147,24 @@ def _(cv2, np):
     return (apply_transform_to_points,)
 
 
+@app.function
+# def check_rect(rect_outer, poly_inner):
+    # """Check that poly_inner lies in rect_outer"""
+    # if (
+    #     (np.min(poly_inner[0][0], poly_inner[2][0]) > np.max(rect_outer[0][0], rect_outer[2][0])) and
+    #     (np.min(poly_inner[0][1], poly_inner[1][1]) > np.max(rect_outer[0][1], rect_outer[1][1])) and
+    #     (np.max(poly_inner[1][0], poly_inner[3][0]) < np.min(rect_outer[1][0], rect_outer[3][0])) and
+    #     (np.max(poly_inner[2][1], poly_inner[3][1]) < np.min(rect_outer[2][1], rect_outer[3][1]))
+    # ):
+    #     return True
+    # return False
+def check_rect(img_width, img_height, poly_inner):
+    for p in poly_inner:
+        if not(0 < p[0] < img_width and 0 < p[1] < img_height):
+            return False
+    return True
+
+
 @app.cell
 def _(CHANNEL_NAMES, Path, cv2, json):
     CORNER_ORDER = ["top_left", "top_right", "bottom_right", "bottom_left"]
@@ -206,6 +226,7 @@ def _(
     BORDER,
     DIR_SOURCE_IMGS,
     Path,
+    REF_CH_INDEX,
     SCAN_HEIGHT,
     SCAN_WIDTH,
     apply_transform_to_points,
@@ -224,21 +245,55 @@ def _(
     rect_gt_array = [0,0,0]
     H_scan2gt_array = [0,0,0]
 
+    SCALE_EST_COEF_REDUCTION = 0.99
+    SCALE_EST_MINMAX_FRACTION = 0.95
+
+    _ref_rect = rect_scan_array[REF_CH_INDEX]
+    _ref_rect_width = _ref_rect[1][0] - _ref_rect[0][0]
+    _ref_rect_height = _ref_rect[2][1] - _ref_rect[0][1]
+    scale_max = 0.9 * np.min([_ref_rect_height / IMG_HEIGHT, _ref_rect_width / IMG_WIDTH])
+
+    # Цикл по каналам изображения
     for i in range(3):
-        params = generate_random_params(
-            tx_range = [-50, 50], 
-            ty_range = [-50, 50], 
-            s_range = [0.50, 0.60], 
-            theta_range = [-0.1, 0.1], 
-            gh_range = [-0.00005, 0.00005]
-        )
-        H_scan2gt_array[i] = create_transform(*params)
-        _rect_scan = rect_scan_array[i] - np.array([SCAN_WIDTH/2, SCAN_HEIGHT/6 + i * SCAN_HEIGHT/3])
-        _rect_gt = apply_transform_to_points(
-            _rect_scan, 
-            H_scan2gt_array[i]
-        )
-        rect_gt_array[i] = _rect_gt + np.array([IMG_WIDTH/2, IMG_HEIGHT/2])
+        params = None
+        scale_est_max = scale_max
+        scale_est_min = SCALE_EST_MINMAX_FRACTION * scale_est_max
+
+        # Цикл подгонки масштаба
+        while(True):
+            if i == REF_CH_INDEX:  # Опорный канал
+                params = generate_random_params(
+                    tx_range = [0, 0], 
+                    ty_range = [0, 0], 
+                    s_range = [scale_max, scale_max], 
+                    theta_range = [0, 0], 
+                    gh_range = [0, 0]
+                )
+            else:       # Остальные каналы
+                params = generate_random_params(
+                    tx_range = [-50, 50], 
+                    ty_range = [-50, 50], 
+                    s_range = [scale_est_min, scale_est_max], 
+                    theta_range = [-0.05, 0.05], 
+                    gh_range = [-0.00005, 0.00005]
+                )
+        
+            H_scan2gt_array[i] = create_transform(*params)
+            _rect_scan = rect_scan_array[i] - np.array([SCAN_WIDTH/2, SCAN_HEIGHT/6 + i * SCAN_HEIGHT/3])
+            _rect_gt = apply_transform_to_points(
+                _rect_scan, 
+                H_scan2gt_array[i]
+            )
+            rect_gt_array[i] = _rect_gt + np.array([IMG_WIDTH/2, IMG_HEIGHT/2])
+        
+            # Проверка выхода за границы img_gt
+            if check_rect(IMG_WIDTH, IMG_HEIGHT, rect_gt_array[i]):
+                print(f"{i} True check: scale_ext_max={scale_est_max:.3f}")
+                break
+            else:
+                print(f"{i} False check: scale_ext_max={scale_est_max:.3f}")
+                scale_est_max = SCALE_EST_COEF_REDUCTION * scale_est_max
+                scale_est_min = SCALE_EST_MINMAX_FRACTION * scale_est_max
 
         _rect_x0, _rect_y0 = rect_scan_array[i][0]
         _rect_x1, _rect_y1 = rect_scan_array[i][3]
