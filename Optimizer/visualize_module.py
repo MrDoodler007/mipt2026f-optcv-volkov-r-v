@@ -11,11 +11,11 @@ with app.setup:
     import csv
 
     if 'SSE' not in globals():
-        from optimizer_module import SSE
+        from Optimizer.optimizer_module import SSE
     if 'MSE' not in globals():
-        from optimizer_module import MSE
+        from Optimizer.optimizer_module import MSE
     if 'RMSE' not in globals():
-        from optimizer_module import RMSE
+        from Optimizer.optimizer_module import RMSE
 
 
 @app.function

@@ -11,6 +11,17 @@ __generated_with = "0.25.2"
 app = marimo.App()
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    # Генератор синтетических данных
+
+    Из rgb изображения производится скан в стиле Проскудина-Горского.
+    Зелёный (средний на скане) канал не искажается, кроме как масштабированием. Остальная логика работы описана в карточке задачи.
+    """)
+    return
+
+
 @app.cell
 def _():
     import marimo as mo
@@ -21,7 +32,7 @@ def _():
     from copy import deepcopy
     import json
 
-    return Path, cv2, deepcopy, json, np, npt
+    return Path, cv2, deepcopy, json, mo, np, npt
 
 
 @app.cell
@@ -72,11 +83,6 @@ def generate_scan_rects(sw, sh, b):
         (sw - b, sh - b)
     )
     return rect1, rect2, rect3
-
-
-@app.cell
-def _():
-    return
 
 
 @app.cell
@@ -277,7 +283,7 @@ def _(
                     theta_range = [-0.05, 0.05], 
                     gh_range = [-0.00005, 0.00005]
                 )
-        
+    
             H_scan2gt_array[i] = create_transform(*params)
             _rect_scan = rect_scan_array[i] - np.array([SCAN_WIDTH/2, SCAN_HEIGHT/6 + i * SCAN_HEIGHT/3])
             _rect_gt = apply_transform_to_points(
@@ -285,7 +291,7 @@ def _(
                 H_scan2gt_array[i]
             )
             rect_gt_array[i] = _rect_gt + np.array([IMG_WIDTH/2, IMG_HEIGHT/2])
-        
+    
             # Проверка выхода за границы img_gt
             if check_rect(IMG_WIDTH, IMG_HEIGHT, rect_gt_array[i]):
                 print(f"{i} True check: scale_ext_max={scale_est_max:.3f}")

@@ -126,7 +126,7 @@ def _():
 
 @app.cell
 def _():
-    from generator_module import matrix2data, read_pc, read_raster, write_pc, write_raster
+    from Optimizer.generator_module import matrix2data, read_pc, read_raster, write_pc, write_raster
     REPO_PATH = Path(f"mipt2026f-optcv/")
 
     datas = []
@@ -224,7 +224,7 @@ def _(
     x_array,
     y_array,
 ):
-    from visualize_module import plot_history
+    from Optimizer.visualize_module import plot_history
     if 1:
         for _log in logs:
             plot_history(
@@ -242,7 +242,7 @@ def _(
 
 @app.cell
 def _(logs):
-    from visualize_module import protocol_runs, protocol_stat
+    from Optimizer.visualize_module import protocol_runs, protocol_stat
     protocol_runs(logs, "results/pc_runs.csv")
     protocol_stat("results/pc_runs.csv", "results/pc_stats.csv")
     return
